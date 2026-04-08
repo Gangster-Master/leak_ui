@@ -2,7 +2,7 @@
 import { useState, useCallback } from "react";
 import {
   Search, Filter, Copy, Check, ChevronLeft, ChevronRight,
-  Globe, User, Lock, LayoutGrid,
+  Globe, User, Lock, LayoutGrid, Download,
 } from "lucide-react";
 import { api, CredentialOut, CredentialSearchResult, MatchType, SearchField } from "@/lib/api";
 import Spinner from "./Spinner";
@@ -111,6 +111,9 @@ export default function SearchPanel() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [page, setPage] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState<{ loaded: number; total: number } | null>(null);
+  const [exportMsg, setExportMsg] = useState<string | null>(null);
 
   const toggleField = (f: SearchField) => {
     setFields((prev) =>
@@ -142,7 +145,32 @@ export default function SearchPanel() {
     [query, matchType, fields]
   );
 
+  const doExport = useCallback(async () => {
+    if (!query.trim()) return;
+    setExporting(true);
+    setExportProgress(null);
+    setExportMsg(null);
+    try {
+      const res = await api.exportSearchCSV(
+        { q: query.trim(), match_type: matchType, fields: fields.length > 0 ? fields : undefined },
+        (loaded) => setExportProgress({ loaded, total: 0 })
+      );
+      if (res.truncated) {
+        setExportMsg(`CSV yuklandi (dastlabki 100,000 ta yozuv — limit)`);
+      } else {
+        setExportMsg(`CSV yuklandi — ${res.total.toLocaleString()} ta yozuv`);
+      }
+    } catch (err: unknown) {
+      setExportMsg(`Xato: ${err instanceof Error ? err.message : "Export failed"}`);
+    } finally {
+      setExporting(false);
+      setExportProgress(null);
+      setTimeout(() => setExportMsg(null), 5000);
+    }
+  }, [query, matchType, fields]);
+
   const totalPages = result ? Math.ceil(result.total / PAGE_SIZE) : 0;
+  const hasMore = result ? result.items.length === PAGE_SIZE : false;
 
   return (
     <div className="space-y-6">
@@ -163,11 +191,17 @@ export default function SearchPanel() {
       >
         <div className="flex gap-3">
           <div className="relative flex-1">
-            <Search
-              size={16}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2"
-              style={{ color: "var(--muted)" }}
-            />
+            {loading ? (
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2">
+                <Spinner size={16} />
+              </span>
+            ) : (
+              <Search
+                size={16}
+                className="absolute left-3.5 top-1/2 -translate-y-1/2"
+                style={{ color: "var(--muted)" }}
+              />
+            )}
             <input
               type="text"
               value={query}
@@ -271,19 +305,65 @@ export default function SearchPanel() {
         >
           {/* Stats bar */}
           <div
-            className="px-5 py-3 flex items-center justify-between"
+            className="px-5 py-3 flex items-center justify-between gap-3 flex-wrap"
             style={{ background: "var(--surface)", borderBottom: "1px solid var(--border)" }}
           >
             <span className="text-sm" style={{ color: "var(--muted)" }}>
               <span className="font-semibold" style={{ color: "var(--text)" }}>
                 {result.total.toLocaleString()}
-              </span>{" "}
+              </span>
+              {hasMore && <span style={{ color: "var(--accent)" }}>+</span>}{" "}
               results found
             </span>
-            <span className="text-xs" style={{ color: "var(--muted)" }}>
-              Page {page + 1} of {totalPages || 1}
-            </span>
+            <div className="flex items-center gap-3 flex-wrap">
+              {loading && <Spinner size={14} />}
+              <span className="text-xs" style={{ color: "var(--muted)" }}>
+                Page {page + 1}{hasMore || page + 1 < totalPages ? " / ..." : ` / ${totalPages || 1}`}
+              </span>
+              {/* Export CSV button */}
+              <button
+                onClick={doExport}
+                disabled={exporting || loading}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
+                style={{
+                  background: exporting ? "var(--bg)" : "rgba(34,197,94,0.12)",
+                  color: exporting ? "var(--muted)" : "#22c55e",
+                  border: exporting ? "1px solid var(--border)" : "1px solid rgba(34,197,94,0.3)",
+                  opacity: loading ? 0.5 : 1,
+                  cursor: exporting || loading ? "not-allowed" : "pointer",
+                }}
+              >
+                {exporting ? (
+                  <>
+                    <Spinner size={12} />
+                    {exportProgress
+                      ? `${exportProgress.loaded.toLocaleString()} ta...`
+                      : "Yuklanmoqda..."}
+                  </>
+                ) : (
+                  <>
+                    <Download size={13} />
+                    Export CSV
+                  </>
+                )}
+              </button>
+            </div>
           </div>
+          {/* Export xabar */}
+          {exportMsg && (
+            <div
+              className="px-5 py-2 text-xs"
+              style={{
+                background: exportMsg.startsWith("Xato")
+                  ? "rgba(239,68,68,0.08)"
+                  : "rgba(34,197,94,0.08)",
+                color: exportMsg.startsWith("Xato") ? "var(--danger)" : "#22c55e",
+                borderBottom: "1px solid var(--border)",
+              }}
+            >
+              {exportMsg}
+            </div>
+          )}
 
           {result.items.length === 0 ? (
             <div className="py-16 text-center" style={{ background: "var(--surface)" }}>
@@ -291,7 +371,15 @@ export default function SearchPanel() {
             </div>
           ) : (
             <>
-              <div className="overflow-x-auto" style={{ background: "var(--surface)" }}>
+              <div className="relative overflow-x-auto" style={{ background: "var(--surface)" }}>
+                {loading && (
+                  <div
+                    className="absolute inset-0 z-10 flex items-center justify-center"
+                    style={{ background: "rgba(18,18,26,0.6)", backdropFilter: "blur(2px)" }}
+                  >
+                    <Spinner size={28} />
+                  </div>
+                )}
                 <table className="w-full">
                   <thead>
                     <tr style={{ borderBottom: "1px solid var(--border)" }}>
@@ -321,7 +409,7 @@ export default function SearchPanel() {
               </div>
 
               {/* Pagination */}
-              {totalPages > 1 && (
+              {(page > 0 || hasMore) && (
                 <div
                   className="px-5 py-3 flex items-center justify-between"
                   style={{ borderTop: "1px solid var(--border)", background: "var(--surface)" }}
@@ -339,33 +427,57 @@ export default function SearchPanel() {
                   >
                     {loading ? <Spinner size={12} /> : <ChevronLeft size={14} />} Previous
                   </button>
-                  <div className="flex gap-1">
-                    {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                      const p = Math.max(0, Math.min(page - 2, totalPages - 5)) + i;
-                      return (
+                  <div className="flex gap-1 items-center">
+                    {/* Orqadagi sahifalar */}
+                    {[page - 2, page - 1].filter(p => p >= 0).map(p => (
+                      <button
+                        key={p}
+                        onClick={() => doSearch(p)}
+                        disabled={loading}
+                        className="w-8 h-8 rounded-lg text-xs font-medium transition-all"
+                        style={{
+                          background: "var(--bg)",
+                          color: "var(--muted)",
+                          border: "1px solid var(--border)",
+                          opacity: loading ? 0.5 : 1,
+                        }}
+                      >
+                        {p + 1}
+                      </button>
+                    ))}
+                    {/* Joriy sahifa */}
+                    <button
+                      className="w-8 h-8 rounded-lg text-xs font-medium"
+                      style={{ background: "var(--accent)", color: "white", border: "1px solid var(--accent)" }}
+                    >
+                      {loading ? <Spinner size={10} /> : page + 1}
+                    </button>
+                    {/* Keyingi sahifa va ... */}
+                    {hasMore && (
+                      <>
                         <button
-                          key={p}
-                          onClick={() => doSearch(p)}
+                          onClick={() => doSearch(page + 1)}
                           disabled={loading}
                           className="w-8 h-8 rounded-lg text-xs font-medium transition-all"
                           style={{
-                            background: p === page ? "var(--accent)" : "var(--bg)",
-                            color: p === page ? "white" : "var(--muted)",
+                            background: "var(--bg)",
+                            color: "var(--muted)",
                             border: "1px solid var(--border)",
-                            opacity: loading && p !== page ? 0.5 : 1,
+                            opacity: loading ? 0.5 : 1,
                           }}
                         >
-                          {loading && p === page ? <Spinner size={10} /> : p + 1}
+                          {page + 2}
                         </button>
-                      );
-                    })}
+                        <span className="text-xs px-1" style={{ color: "var(--muted)" }}>…</span>
+                      </>
+                    )}
                   </div>
                   <button
                     onClick={() => doSearch(page + 1)}
-                    disabled={page >= totalPages - 1 || loading}
+                    disabled={!hasMore || loading}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all"
                     style={{
-                      color: page >= totalPages - 1 || loading ? "var(--border)" : "var(--muted)",
+                      color: !hasMore || loading ? "var(--border)" : "var(--muted)",
                       background: "var(--bg)",
                       border: "1px solid var(--border)",
                       opacity: loading ? 0.5 : 1,

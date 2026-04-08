@@ -1,8 +1,8 @@
 "use client";
-import { Search, Upload, Shield, LogOut, User, LayoutDashboard, List } from "lucide-react";
+import { Search, Upload, Shield, LogOut, User, LayoutDashboard, List, FileText, Globe2, Radar, MapPin } from "lucide-react";
 import { UserOut } from "@/lib/api";
 
-export type ActiveTab = "dashboard" | "search" | "upload" | "uploads";
+export type ActiveTab = "dashboard" | "search" | "upload" | "uploads" | "reports" | "countries" | "shodan" | "uz-hosts";
 
 interface Props {
   active: ActiveTab;
@@ -12,10 +12,14 @@ interface Props {
 }
 
 const navItems: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
+  { id: "uz-hosts",  label: "UZ Hosts",     icon: <MapPin size={18} /> },
+  { id: "countries", label: "By Country",   icon: <Globe2 size={18} /> },
   { id: "dashboard", label: "Dashboard",    icon: <LayoutDashboard size={18} /> },
   { id: "search",    label: "Search",       icon: <Search size={18} /> },
+  { id: "shodan",    label: "Shodan",       icon: <Radar size={18} /> },
   { id: "upload",    label: "Upload",       icon: <Upload size={18} /> },
   { id: "uploads",   label: "Upload Logs",  icon: <List size={18} /> },
+  { id: "reports",   label: "Hisobotlar",   icon: <FileText size={18} /> },
 ];
 
 export default function Sidebar({ active, onTab, user, onLogout }: Props) {

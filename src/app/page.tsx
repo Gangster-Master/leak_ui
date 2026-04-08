@@ -7,11 +7,15 @@ import DashboardPanel from "@/components/DashboardPanel";
 import SearchPanel from "@/components/SearchPanel";
 import UploadPanel from "@/components/UploadPanel";
 import UploadsLogPanel from "@/components/UploadsLogPanel";
+import ReportsPanel from "@/components/ReportsPanel";
+import CountriesPanel from "@/components/CountriesPanel";
+import ShodanPanel from "@/components/ShodanPanel";
+import ShodanHostsPanel from "@/components/ShodanHostsPanel";
 import Spinner from "@/components/Spinner";
 
 export default function Home() {
   const { user, loading, login, logout } = useAuth();
-  const [tab, setTab] = useState<ActiveTab>("dashboard");
+  const [tab, setTab] = useState<ActiveTab>("countries");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => setMounted(true), []);
@@ -37,6 +41,10 @@ export default function Home() {
           {tab === "search"    && <SearchPanel />}
           {tab === "upload"    && <UploadPanel />}
           {tab === "uploads"   && <UploadsLogPanel />}
+          {tab === "reports"   && <ReportsPanel user={user} />}
+          {tab === "countries" && <CountriesPanel />}
+          {tab === "shodan"    && <ShodanPanel />}
+          {tab === "uz-hosts"  && <ShodanHostsPanel />}
         </div>
       </main>
     </div>

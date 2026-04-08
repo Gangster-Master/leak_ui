@@ -2,7 +2,8 @@
 import { useEffect, useState, useCallback } from "react";
 import {
   CheckCircle, AlertCircle, Clock, Loader2,
-  ChevronLeft, ChevronRight, RefreshCw,
+  ChevronLeft, ChevronRight, RefreshCw, Download,
+  ArrowUp, ArrowDown, ArrowUpDown,
 } from "lucide-react";
 import { api, UploadListResponse } from "@/lib/api";
 import Spinner from "./Spinner";
@@ -38,15 +39,31 @@ function duration(start: string | null, end: string | null) {
 
 const STATUS_FILTERS = ["all", "uploaded", "processing", "finished", "failed"];
 
+type SortKey = "lines" | "inserted" | "skipped" | "duration" | "date";
+type SortOrder = "asc" | "desc" | null;
+
+function SortIcon({ col, sortBy, sortOrder }: { col: SortKey; sortBy: SortKey | null; sortOrder: SortOrder }) {
+  if (sortBy !== col) return <ArrowUpDown size={11} style={{ opacity: 0.3 }} />;
+  if (sortOrder === "asc") return <ArrowUp size={11} style={{ color: "var(--accent)" }} />;
+  return <ArrowDown size={11} style={{ color: "var(--accent)" }} />;
+}
+
 export default function UploadsLogPanel() {
   const [data, setData] = useState<UploadListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(0);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [sortBy, setSortBy] = useState<SortKey | null>(null);
+  const [sortOrder, setSortOrder] = useState<SortOrder>(null);
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState<number | null>(null);
 
-  const load = useCallback(async (pageNum = 0, status = statusFilter) => {
+  const load = useCallback(async (
+    pageNum = 0,
+    status = statusFilter,
+    sb: SortKey | null = sortBy,
+    so: SortOrder = sortOrder,
+  ) => {
     setLoading(true);
     setError("");
     try {
@@ -54,6 +71,8 @@ export default function UploadsLogPanel() {
         limit: PAGE_SIZE,
         offset: pageNum * PAGE_SIZE,
         status: status === "all" ? undefined : status,
+        sort_by: sb ?? undefined,
+        sort_order: so ?? undefined,
       });
       setData(res);
       setPage(pageNum);
@@ -62,7 +81,22 @@ export default function UploadsLogPanel() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, sortBy, sortOrder]);
+
+  const handleSort = (col: SortKey) => {
+    let newOrder: SortOrder;
+    if (sortBy !== col) {
+      newOrder = "desc";
+    } else if (sortOrder === "desc") {
+      newOrder = "asc";
+    } else {
+      newOrder = null;
+    }
+    const newSortBy = newOrder ? col : null;
+    setSortBy(newSortBy);
+    setSortOrder(newOrder);
+    load(0, statusFilter, newSortBy, newOrder);
+  };
 
   useEffect(() => { load(0); }, []);  // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -138,13 +172,21 @@ export default function UploadsLogPanel() {
           <table className="w-full">
             <thead>
               <tr style={{ borderBottom: "1px solid var(--border)" }}>
-                {["#", "File", "Status", "Lines", "Inserted", "Skipped", "Duration", "Date"].map((h) => (
-                  <th
-                    key={h}
-                    className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider"
-                    style={{ color: "var(--muted)" }}
-                  >
+                {(["#", "File", "Status"] as const).map((h) => (
+                  <th key={h} className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--muted)" }}>
                     {h}
+                  </th>
+                ))}
+                {(["lines", "inserted", "skipped", "duration", "date"] as SortKey[]).map((col) => (
+                  <th
+                    key={col}
+                    className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider cursor-pointer select-none"
+                    style={{ color: sortBy === col ? "var(--accent)" : "var(--muted)" }}
+                    onClick={() => handleSort(col)}
+                  >
+                    <span className="flex items-center gap-1">
+                      {col} <SortIcon col={col} sortBy={sortBy} sortOrder={sortOrder} />
+                    </span>
                   </th>
                 ))}
               </tr>
@@ -233,9 +275,31 @@ export default function UploadsLogPanel() {
                           {item.reject_file_path && (
                             <div className="col-span-4">
                               <p style={{ color: "var(--muted)" }}>Reject file</p>
-                              <p className="mt-0.5 font-mono break-all" style={{ color: "var(--warning)" }}>
-                                {item.reject_file_path}
-                              </p>
+                              <div className="flex items-center gap-3 mt-0.5">
+                                <p className="font-mono break-all" style={{ color: "var(--warning)" }}>
+                                  {item.reject_file_path}
+                                </p>
+                                <button
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    try {
+                                      const filename = item.reject_file_path!.split("/").pop() || `upload_${item.id}_rejected.txt`;
+                                      await api.downloadRejectFile(item.id, filename);
+                                    } catch {
+                                      alert("Yuklab olishda xato");
+                                    }
+                                  }}
+                                  className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-colors"
+                                  style={{
+                                    background: "rgba(245,158,11,0.15)",
+                                    color: "var(--warning)",
+                                    border: "1px solid rgba(245,158,11,0.3)",
+                                  }}
+                                  title="Reject faylni yuklab olish"
+                                >
+                                  <Download size={12} /> Download
+                                </button>
+                              </div>
                             </div>
                           )}
                         </div>

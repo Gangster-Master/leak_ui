@@ -227,6 +227,7 @@ const STATUS_COLORS: Record<string, string> = {
 
 export default function DashboardPanel() {
   const [stats, setStats] = useState<StatsOverview | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [uzDomains, setUzDomains] = useState<TopDomainsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -235,12 +236,12 @@ export default function DashboardPanel() {
     setLoading(true);
     setError("");
     try {
-      const [s, uz] = await Promise.all([
+      const [s] = await Promise.all([
         api.getStats(),
-        api.getTopDomains(".uz"),
+        // api.getTopDomains(".uz"),
       ]);
       setStats(s);
-      setUzDomains(uz);
+      // setUzDomains(uz);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load stats");
     } finally {
@@ -273,7 +274,17 @@ export default function DashboardPanel() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold" style={{ color: "var(--text)" }}>Dashboard</h2>
-          <p className="text-sm mt-1" style={{ color: "var(--muted)" }}>Platform overview</p>
+          <p className="text-sm mt-1" style={{ color: "var(--muted)" }}>
+            Platform overview
+            {stats.cached_at && (
+              <span className="ml-2 text-xs">
+                — kesh:{" "}
+                <span style={{ color: "var(--accent)" }}>
+                  {new Date(stats.cached_at).toLocaleString()}
+                </span>
+              </span>
+            )}
+          </p>
         </div>
         <button onClick={load}
           className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-all"
